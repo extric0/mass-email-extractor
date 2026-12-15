@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maps CSV Email Extractor</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 2rem 1rem;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 900px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 2rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    }
+    h1 { margin-top: 0; font-size: 1.6rem; }
+    p.subtitle { color: var(--muted); margin-bottom: 1.5rem; font-size: 0.95rem; }
+    .upload-box {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 1.5rem;
+    }
+    .upload-box:hover, .upload-box.dragover {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.05);
+    }
+    input[type="file"] { display: none; }
+    .controls {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 0.65rem 1.25rem;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: background 0.2s;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #334155; }
+    button.secondary:hover:not(:disabled) { background: #475569; }
+    button.success { background: var(--success); }
+    button.success:hover:not(:disabled) { background: #059669; }
+    button.danger { background: var(--danger); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: var(--bg);
+      padding: 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .stat-val { font-size: 1.5rem; font-weight: 700; }
+    .stat-label { font-size: 0.8rem; color: var(--muted); margin-top: 0.25rem; }
+    .progress-wrap {
+      width: 100%;
+      height: 10px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 1.5rem;
+      border: 1px solid var(--border);
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s;
+    }
+    .table-wrap {
+      max-height: 400px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      text-align: left;
+    }
+    th, td {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .badge {
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .badge-ok { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+    .badge-warn { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+    .badge-err { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+    .badge-wait { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Google Maps CSV Email Extractor</h1>
+  <p class="subtitle">Upload your Google Maps scraper CSV. It automatically filters out social media links, scans homepages & contact pages, and exports a clean leads CSV.</p>
+
+  <label class="upload-box" id="dropZone">
+    <input type="file" id="csvInput" accept=".csv" />
+    <div id="fileLabel"><strong>Click to upload export.csv</strong> or drag and drop it here</div>
+  </label>
+
+  <div class="controls">
+    <button id="startBtn" disabled>Start Extracting</button>
+    <button id="stopBtn" class="danger" disabled>Stop</button>
+    <button id="downloadBtn" class="success" disabled>Download leads.csv</button>
+    <button id="resetBtn" class="secondary">Reset</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-val" id="statTotal">0</div>
+      <div class="stat-label">Websites Found</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-val" id="statScanned">0</div>
+      <div class="stat-label">Scanned</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-val" id="statEmails" style="color: var(--success);">0</div>
+      <div class="stat-label">Sites with Emails</div>
+    </div>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Website</th>
+          <th>Emails Found</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="resultsBody">
+        <tr><td colspan="3" style="text-align:center; color: var(--muted);">No file loaded yet.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  const SKIP_DOMAINS = [
+    "google.", "gstatic.", "googleusercontent.", "ggpht.", "facebook.",
+    "instagram.", "youtube.", "tiktok.", "yell.", "checkatrade.",
+    "linkedin.", "whatsapp.", "wa.me", "linktr.ee", "twitter.", "x.com"
+  ];
+
+  const BAD_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".css", ".js", ".woff", ".ttf"];
+  const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+  let sitesList = [];
+  let results = [];
+  let isRunning = false;
+  let abortController = null;
+
+  const csvInput = document.getElementById("csvInput");
+  const dropZone = document.getElementById("dropZone");
+  const fileLabel = document.getElementById("fileLabel");
+  const startBtn = document.getElementById("startBtn");
+  const stopBtn = document.getElementById("stopBtn");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const resultsBody = document.getElementById("resultsBody");
+
+  // Drag & Drop handlers
+  dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  csvInput.addEventListener("change", (e) => {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  });
+
+  function handleFile(file) {
+    fileLabel.innerHTML = `Loaded: <strong>${file.name}</strong>`;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      extractWebsitesFromCSV(e.target.result);
+    };
+    reader.readAsText(file);
+  }
+
+  // Replicates get_links.py with fixed URL handling
+  function extractWebsitesFromCSV(csvText) {
+    const seenHosts = new Map();
+    // Match full URLs or bare domains
+    const urlMatches = csvText.match(/https?:\/\/[^\s"'<>,]+/gi) || [];
+    const bareMatches = csvText.match(/(?:^|[\s,"'])(?:www\.)?[a-z0-9-]+(?:\.[a-z]{2,})+(?:\/[^\s"'<>,]*)?/gi) || [];
+
+    const allCandidates = [...urlMatches, ...bareMatches.map(s => s.replace(/^[\s,"']+/, ""))];
+
+    for (let raw of allCandidates) {
+      raw = raw.trim();
+      if (!raw || raw.includes("@")) continue;
+      if (!/^https?:\/\//i.test(raw)) raw = "https://" + raw;
+
+      try {
+        const parsed = new URL(raw);
+        const host = parsed.hostname.toLowerCase();
+        const baseHost = host.replace(/^www\./, "");
+
+        if (!baseHost.includes(".")) continue;
+        if (SKIP_DOMAINS.some(skip => baseHost.includes(skip))) continue;
+
+        if (!seenHosts.has(baseHost)) {
+          // Keep original protocol + hostname (preserves www. if the business uses it)
+          seenHosts.set(baseHost, `${parsed.protocol}//${host}`);
+        }
+      } catch (_) {}
+    }
+
+    sitesList = Array.from(seenHosts.values());
+    results = sitesList.map(site => ({ website: site, emails: [], status: "Pending" }));
+
+    document.getElementById("statTotal").textContent = sitesList.length;
+    document.getElementById("statScanned").textContent = "0";
+    document.getElementById("statEmails").textContent = "0";
+    document.getElementById("progressBar").style.width = "0%";
+
+    renderTable();
+    startBtn.disabled = sitesList.length === 0;
+    downloadBtn.disabled = true;
+  }
+
+  function renderTable() {
+    if (results.length === 0) {
+      resultsBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color: var(--muted);">No valid business websites found in CSV.</td></tr>`;
+      return;
+    }
+    resultsBody.innerHTML = results.map((r, idx) => {
+      let badgeClass = "badge-wait";
+      if (r.status === "ok") badgeClass = "badge-ok";
+      else if (r.status.startsWith("no email")) badgeClass = "badge-warn";
+      else if (r.status.startsWith("failed")) badgeClass = "badge-err";
+
+      return `
+        <tr id="row-${idx}">
+          <td><a href="${r.website}" target="_blank" style="color: var(--accent); text-decoration: none;">${r.website}</a></td>
+          <td>${r.emails.join("; ") || "-"}</td>
+          <td><span class="badge ${badgeClass}">${r.status}</span></td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  function updateRow(idx) {
+    const r = results[idx];
+    const row = document.getElementById(`row-${idx}`);
+    if (!row) return;
+    let badgeClass = "badge-wait";
+    if (r.status === "ok") badgeClass = "badge-ok";
+    else if (r.status.startsWith("no email")) badgeClass = "badge-warn";
+    else if (r.status.startsWith("failed")) badgeClass = "badge-err";
+
+    row.cells[1].textContent = r.emails.join("; ") || "-";
+    row.cells[2].innerHTML = `<span class="badge ${badgeClass}">${r.status}</span>`;
+  }
+
+  // Fetch HTML through public CORS proxy with fallback
+  async function fetchViaProxy(targetUrl, signal) {
+    const proxies = [
+      `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
+      `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`
+    ];
+
+    for (const proxyUrl of proxies) {
+      try {
+        const res = await fetch(proxyUrl, { signal });
+        if (res.ok) {
+          const text = await res.text();
+          if (text && text.length > 50) return text;
+        }
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+      }
+    }
+    throw new Error("Could not reach site");
+  }
+
+  function extractEmailsFromHTML(htmlText) {
+    const decoded = decodeURIComponentSafe(htmlText)
+      .replace(/&/g, "&")
+      .replace(/@/g, "@")
+      .replace(/\[at\]|\(at\)/gi, "@")
+      .replace(/\[dot\]|\(dot\)/gi, ".");
+
+    const matches = decoded.match(EMAIL_REGEX) || [];
+    const valid = new Set();
+
+    for (let email of matches) {
+      email = email.toLowerCase().replace(/\.+$/, "");
+      if (BAD_EXTENSIONS.some(ext => email.endsWith(ext))) continue;
+      if (email.includes("@2x") || email.includes("@3x")) continue;
+      if (email.startsWith("sentry@") || email.includes("example.com")) continue;
+      valid.add(email);
+    }
+    return valid;
+  }
+
+  function decodeURIComponentSafe(str) {
+    try { return decodeURIComponent(str); } catch { return str; }
+  }
+
+  async function scanSite(siteUrl, signal) {
+    const homeHtml = await fetchViaProxy(siteUrl, signal);
+    const foundEmails = extractEmailsFromHTML(homeHtml);
+
+    // Find up to 3 contact/about subpages
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(homeHtml, "text/html");
+    const baseHost = new URL(siteUrl).hostname.replace(/^www\./, "");
+    const subpages = new Set();
+
+    doc.querySelectorAll("a[href]").forEach(a => {
+      try {
+        const fullUrl = new URL(a.getAttribute("href"), siteUrl);
+        const linkHost = fullUrl.hostname.replace(/^www\./, "");
+        if (linkHost === baseHost && /contact|about/i.test(fullUrl.pathname)) {
+          fullUrl.hash = "";
+          subpages.add(fullUrl.href);
+        }
+      } catch (_) {}
+    });
+
+    const pagesToCheck = Array.from(subpages).slice(0, 3);
+    for (const subUrl of pagesToCheck) {
+      if (signal.aborted) break;
+      try {
+        const subHtml = await fetchViaProxy(subUrl, signal);
+        extractEmailsFromHTML(subHtml).forEach(e => foundEmails.add(e));
+      } catch (_) {}
+    }
+
+    return Array.from(foundEmails).sort();
+  }
+
+  startBtn.addEventListener("click", async () => {
+    isRunning = true;
+    abortController = new AbortController();
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    downloadBtn.disabled = true;
+
+    let scannedCount = 0;
+    let sitesWithEmails = 0;
+    const concurrency = 3; // Scan 3 sites at a time
+    let currentIndex = 0;
+
+    async function worker() {
+      while (currentIndex < results.length && !abortController.signal.aborted) {
+        const idx = currentIndex++;
+        results[idx].status = "Scanning...";
+        updateRow(idx);
+
+        try {
+          const emails = await scanSite(results[idx].website, abortController.signal);
+          results[idx].emails = emails;
+          results[idx].status = emails.length > 0 ? "ok" : "no email found";
+          if (emails.length > 0) sitesWithEmails++;
+        } catch (err) {
+          if (err.name === "AbortError") {
+            results[idx].status = "Stopped";
+          } else {
+            results[idx].status = `failed: ${err.message}`;
+          }
+        }
+
+        scannedCount++;
+        updateRow(idx);
+        document.getElementById("statScanned").textContent = scannedCount;
+        document.getElementById("statEmails").textContent = sitesWithEmails;
+        document.getElementById("progressBar").style.width = `${(scannedCount / results.length) * 100}%`;
+      }
+    }
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+    isRunning = false;
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    downloadBtn.disabled = false;
+  });
+
+  stopBtn.addEventListener("click", () => {
+    if (abortController) abortController.abort();
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    const csvRows = [["website", "emails", "status"]];
+    for (const r of results) {
+      csvRows.push([
+        `"${r.website.replace(/"/g, '""')}"`,
+        `"${r.emails.join("; ").replace(/"/g, '""')}"`,
+        `"${r.status.replace(/"/g, '""')}"`
+      ]);
+    }
+    const blob = new Blob([csvRows.map(e => e.join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "leads.csv";
+    link.click();
+  });
+
+  resetBtn.addEventListener("click", () => {
+    if (abortController) abortController.abort();
+    sitesList = [];
+    results = [];
+    csvInput.value = "";
+    fileLabel.innerHTML = `<strong>Click to upload export.csv</strong> or drag and drop it here`;
+    document.getElementById("statTotal").textContent = "0";
+    document.getElementById("statScanned").textContent = "0";
+    document.getElementById("statEmails").textContent = "0";
+    document.getElementById("progressBar").style.width = "0%";
+    resultsBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color: var(--muted);">No file loaded yet.</td></tr>`;
+    startBtn.disabled = true;
+    stopBtn.disabled = true;
+    downloadBtn.disabled = true;
+  });
+</script>
+</body>
+</html>
